@@ -51,7 +51,6 @@ function render(){
  const due=last&&shift(last.day,12), target=last?.odo+10000,left=target-odo()
  const status=!last?'Добавьте первую замену масла':left<=0||today()>=due?'Пора на ТО':km(left)
  const current=rows.filter(r=>r.day.slice(0,7)===today().slice(0,7)), total=sum(current)
- $('#actions').innerHTML=page?'':'<button data-act="reset">'+icon('RotateCcw')+'Начать заново</button>'
  $('nav div').innerHTML=['Гараж','Книжка','Финансы','План ТО'].map((n,i)=>`<button data-act="${i}" ${i===page?'aria-current="page"':''}>${icon(['CarFront','BookOpen','Wallet','CalendarDays'][i])}${n}</button>`).join('')
  const line=(n,a,t)=>`<div class="line"><h2>${n}</h2><button data-act="${a}">${t}${icon('ChevronRight')}</button></div>`
  let html=''
@@ -128,11 +127,12 @@ document.addEventListener('click',e=>{
  if(['prev','next','due'].includes(a)){
  cursor=a==='due'?null:shift(cursor,a==='prev'?-1:1);render()
  }
- if(a==='reset'||a.startsWith('delete:')){
+ if(a.startsWith('delete:')){
  const row=db.rows.find(r=>r.id===a.slice(7))
- modal(row?'Удалить запись?':'Начать заново?',row?'<p>'+escapeText(row.name)+' · '+rub(row.cost)+'</p>':'<p>Все изменения в этом браузере будут удалены. Восстановится пример на сегодня.</p>',row?'Удалить':'Начать заново',()=>{
- save(row?{...db,rows:db.rows.filter(r=>r!==row)}:seed())
- dialog.close();render();notify(row?'Запись удалена':'Пример восстановлен')
+ if(!row)return
+ modal('Удалить запись?','<p>'+escapeText(row.name)+' · '+rub(row.cost)+'</p>','Удалить',()=>{
+ save({...db,rows:db.rows.filter(r=>r!==row)})
+ dialog.close();render();notify('Запись удалена')
  })
  }
 })
