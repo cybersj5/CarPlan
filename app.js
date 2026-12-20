@@ -10,7 +10,7 @@ function shift(s,n){
 }
 const fmt=(s,opt={day:'numeric',month:'long',year:'numeric'})=>date(s).toLocaleDateString('ru',opt)
 const month=s=>fmt(s,{month:'long',year:'numeric'}).replace(' г.','')
-const num=n=>n.toLocaleString('ru'), rub=n=>num(n/100)+' ₽', km=n=>num(n)+' км'
+const num=n=>n.toLocaleString('ru'), rub=n=>num(n/100)+' ₽', km=n=>num(n)+' км'
 const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+icons[k].map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 const badge=i=>'<i class="c'+i+'">'+icon(['Droplet','Fuel','Wrench','ReceiptText'][i])+'</i>'
@@ -36,7 +36,7 @@ const sum=rows=>rows.reduce((n,r)=>n+r.cost,0)
 const add='<button class="primary" data-act="add">'+icon('Plus')+'Добавить запись</button>'
 const btn=(a,k,title)=>'<button data-act="'+a+'" aria-label="'+title+'">'+icon(k)+'</button>'
 function list(rows,preview=false){
- return rows.length?'<section>'+rows.map(r=>`<article>${badge(r.cat)}<div><b>${escapeText(r.name)}</b><small>${fmt(r.day)} · ${km(r.odo)}${page===2?' · '+cats[r.cat]:''}</small></div><b>${rub(r.cost)}</b>${preview?'':btn('delete:'+r.id,'Trash2','Удалить')}</article>`).join('')+'</section>':'<section class="empty">Записей пока нет</section>'
+ return rows.length?'<section class="history">'+rows.map(r=>`<article>${badge(r.cat)}<div><b>${escapeText(r.name)}</b><small>${fmt(r.day)} · ${km(r.odo)}${page===2?' · '+cats[r.cat]:''}</small></div><b>${rub(r.cost)}</b>${preview?'':btn('delete:'+r.id,'Trash2','Удалить')}</article>`).join('')+'</section>':'<section class="empty">Записей пока нет</section>'
 }
 function calendar(due){
  const first=cursor.slice(0,8)+'01', offset=(date(first).getDay()+6)%7
@@ -55,18 +55,25 @@ function render(){
  $('nav div').innerHTML=['Гараж','Книжка','Финансы','План ТО'].map((n,i)=>`<button data-act="${i}" ${i===page?'aria-current="page"':''}>${icon(['CarFront','BookOpen','Wallet','CalendarDays'][i])}${n}</button>`).join('')
  const line=(n,a,t)=>`<div class="line"><h2>${n}</h2><button data-act="${a}">${t}${icon('ChevronRight')}</button></div>`
  let html=''
- if(!page)html=`<div class="hero"><h1>${db.model}</h1><p>${db.year} год</p><b>${icon('Gauge')}${km(odo())}</b></div>
- <div class="metrics"><button data-act="2">${badge(1).replace(icon('Fuel'),icon('Wallet'))}${icon('ArrowUpRight')}<span>Расходы за месяц</span><strong>${rub(total)}</strong><small>${month(today())}</small></button>
- <button data-act="3">${badge(0)}${icon('ArrowUpRight')}<span>До замены масла</span><strong class="${!last?'hint':''}">${status}</strong><small>${last?'до '+fmt(due):''}</small></button></div>
+ const amounts=cats.map((_,i)=>sum(current.filter(r=>r.cat===i)))
+ const expenseSummary=amounts.map((n,i)=>n?cats[i]+' '+rub(n):'').filter(Boolean).join(', ')
+ const remaining=last?Math.max(0,left):0
+ const meter=last&&status!=='Пора на ТО'?`<div class="track" aria-hidden="true"><div style="width:${remaining/100}%"></div></div>`:''
+ if(!page)html=`<section class="car"><div class="hero"><h1>${db.model}</h1><p>${db.year} год</p><b>${icon('Gauge')}${km(odo())}</b></div>
+ <div class="metrics">
+ <button data-act="2"><span>Расходы за месяц${icon('ChevronRight')}</span><strong>${rub(total)}</strong>
+ <small>${expenseSummary||'Нет расходов'}</small></button>
+ <button data-act="3"><span>До замены масла${icon('ChevronRight')}</span><strong class="${!last?'hint':''}">${status}</strong>
+ ${last?'<small>До '+fmt(due)+'</small>'+meter:''}</button></div></section>
  ${add}${line('Последняя работа',1,'Все работы')}${list(jobs.slice(0,1),true)}`
  if(page===1)html='<h1>Сервисная книжка</h1>'+add+list(jobs)
- if(page===2)html=`<h1>Финансы</h1><section class="pad"><small>Расходы за месяц · ${month(today())}</small><strong>${rub(total)}</strong>${cats.map((c,i)=>{
- const n=sum(current.filter(r=>r.cat===i))
+ if(page===2)html=`<h1>Финансы</h1><section class="pad"><small>Расходы за месяц, ${month(today())}</small><strong>${rub(total)}</strong>${cats.map((c,i)=>{
+ const n=amounts[i]
  return `<div class="bar c${i}"><div class="line">${c}<b>${rub(n)}</b></div><div><div style="width:${total?n/total*100:0}%"></div></div></div>`
  }).join('')}</section><h2>Все расходы</h2>${list(rows)}`
  if(page===3){
  cursor??=due||today()
- html='<h1>План ТО</h1>'+(last?`<section class="pad">${line('Замена масла','due',fmt(due))}<strong>${status}</strong><p>Осталось проехать ${km(Math.max(0,left))} до отметки ${km(target)}.</p><small>Каждые 10 000 км или 12 месяцев — что наступит раньше.</small></section>${calendar(due)}`:'<section class="pad">'+status+'</section>'+add)
+ html='<h1>План ТО</h1>'+(last?`<section class="pad">${line('Замена масла','due',fmt(due))}<strong>${status===km(left)?'Осталось '+status:status}</strong>${meter}<div class="line distance"><small>Сейчас ${km(odo())}</small><small>ТО на ${km(target)}</small></div><p>Замените масло через 10 000 км или 12 месяцев после прошлой замены, в зависимости от того, что наступит раньше.</p></section>${calendar(due)}`:'<section class="pad">'+status+'</section>'+add)
  }
  $('main').innerHTML=html
 }
